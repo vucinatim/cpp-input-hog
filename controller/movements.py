@@ -6,11 +6,14 @@ import math
 import time
 from typing import Callable, Optional
 
-from client import InputHogClient
+try:
+    from backends.base import InputBackend
+except ModuleNotFoundError:
+    from controller.backends.base import InputBackend
 
 MoveCallback = Callable[[int, int, bool, int], None]
 
-def _step(client: InputHogClient, dx: int, dy: int, delay_ms: float, on_move: Optional[MoveCallback]) -> bool:
+def _step(client: InputBackend, dx: int, dy: int, delay_ms: float, on_move: Optional[MoveCallback]) -> bool:
     ok = client.move_mouse(dx, dy)
     if on_move:
         err = client.get_last_error() if not ok else 0
@@ -21,7 +24,7 @@ def _step(client: InputHogClient, dx: int, dy: int, delay_ms: float, on_move: Op
 
 
 def test_square(
-    client: InputHogClient,
+    client: InputBackend,
     size: int = 50,
     delay_ms: float = 30,
     on_move: Optional[MoveCallback] = None,
@@ -36,7 +39,7 @@ def test_square(
 
 
 def test_circle(
-    client: InputHogClient,
+    client: InputBackend,
     radius: int = 30,
     steps: int = 24,
     delay_ms: float = 25,
@@ -71,6 +74,6 @@ def test_circle(
     return success
 
 
-def move(client: InputHogClient, x: int, y: int) -> bool:
+def move(client: InputBackend, x: int, y: int) -> bool:
     """Single move. Returns True on success."""
     return client.move_mouse(x, y)

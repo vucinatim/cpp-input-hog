@@ -10,8 +10,12 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-from client import InputHogClient, ERROR_CODES
-from movements import test_square, test_circle, move
+try:
+    from backend_factory import create_backend
+    from movements import test_square, test_circle, move
+except ModuleNotFoundError:
+    from controller.backend_factory import create_backend
+    from controller.movements import test_square, test_circle, move
 
 # Log file for debugging (next to exe, or current dir)
 def _log_path() -> Path:
@@ -45,7 +49,7 @@ class InputHogApp:
         self.root.resizable(False, False)
         self.root.minsize(320, 280)
 
-        self.client = InputHogClient()
+        self.client = create_backend()
         self.connected = False
         self.error_count = 0
         self.last_move = (0, 0)
@@ -111,52 +115,54 @@ class InputHogApp:
     def _check_connection(self) -> None:
         if self._busy:
             return
-        if self.client._handle is not None:
+        if self.client.is_open():
             self.client.close()
         self.connected = self.client.open()
         if not self.connected:
             err = self.client.get_last_error()
-            _log(f"Connection failed: {ERROR_CODES.get(err, f'Win32 error {err}')}")
+            _log(f"Connection failed: {self.client.format_error(err)}")
         self._update_status()
         self._update_help()
 
     def _refresh_driver_status(self) -> None:
-        if not self.connected:
-            self.driver_label.config(text="Driver not loaded")
-            self.status_detail_label.config(text="")
-            return
-
+        self.driver_label.config(text=f"Backend: {self.client.backend_name}")
         status = self.client.get_status()
         if status is None:
-            err = self.client.get_last_error()
-            msg = ERROR_CODES.get(err, f"Win32 error {err}")
-            self.driver_label.config(text="Driver: InputHog.sys")
-            self.status_detail_label.config(text=f"Status query failed: {msg}")
-            _log(f"Status query failed: {msg}")
+            if self.connected:
+                err = self.client.get_last_error()
+                msg = self.client.format_error(err)
+                self.status_detail_label.config(text=f"Status query failed: {msg}")
+                _log(f"Status query failed: {msg}")
+            else:
+                self.status_detail_label.config(text="")
             return
 
-        self.driver_label.config(text=f"Driver: InputHog.sys (status v{status['version']})")
-        injection = "ready" if status["injection_initialized"] else "not ready"
-        callback = "found" if status["callback_found"] else "missing"
-        details = (
-            f"Injection: {injection} | Callback: {callback}\n"
-            f"Requests: {status['total_requests']} total, {status['failed_requests']} failed\n"
-            f"Init: {_fmt_ntstatus(status['last_init_status'])} | "
-            f"Last inject: {_fmt_ntstatus(status['last_inject_status'])}"
-        )
-        self.status_detail_label.config(text=details)
+        if status.get("backend") == "windows":
+            details = (
+                f"Status v{status['version']} | Injection: "
+                f"{'ready' if status['injection_initialized'] else 'not ready'} | "
+                f"Callback: {'found' if status['callback_found'] else 'missing'}\n"
+                f"Requests: {status['total_requests']} total, {status['failed_requests']} failed\n"
+                f"Init: {_fmt_ntstatus(status['last_init_status'])} | "
+                f"Last inject: {_fmt_ntstatus(status['last_inject_status'])}"
+            )
+            self.status_detail_label.config(text=details)
+            return
+
+        lines = []
+        for key, value in status.items():
+            lines.append(f"{key}: {value}")
+        self.status_detail_label.config(text="\n".join(lines))
 
     def _update_status(self) -> None:
+        self._refresh_driver_status()
         if self.connected:
             self.status_label.config(text="● Connected", foreground="green")
             self.btn_square.config(state=tk.NORMAL)
             self.btn_circle.config(state=tk.NORMAL)
             self.btn_move.config(state=tk.NORMAL)
-            self._refresh_driver_status()
         else:
             self.status_label.config(text="● Disconnected", foreground="red")
-            self.driver_label.config(text="Driver not loaded")
-            self.status_detail_label.config(text="")
             self.btn_square.config(state=tk.DISABLED)
             self.btn_circle.config(state=tk.DISABLED)
             self.btn_move.config(state=tk.DISABLED)
@@ -165,17 +171,15 @@ class InputHogApp:
         self.help_text.config(state=tk.NORMAL)
         self.help_text.delete(1.0, tk.END)
         if not self.connected:
-            self.help_text.insert(tk.END, "1. Enable test signing: bcdedit /set testsigning on (reboot)\n")
-            self.help_text.insert(tk.END, "2. Install driver: sc create InputHog type= kernel binPath= \"path\\InputHog.sys\"\n")
-            self.help_text.insert(tk.END, "3. Start driver: sc start InputHog\n")
-            self.help_text.insert(tk.END, "4. Run this app as Administrator")
+            lines = self.client.get_help_lines()
+            self.help_text.insert(tk.END, "\n".join(lines))
         self.help_text.config(state=tk.DISABLED)
 
     def _update_feedback(self, dx: int, dy: int, ok: bool, error_code: int = 0) -> None:
         self.last_move = (dx, dy)
         if not ok:
             self.error_count += 1
-            msg = ERROR_CODES.get(error_code, f"Win32 error {error_code}")
+            msg = self.client.format_error(error_code)
             if msg != self._last_error_msg:
                 self._last_error_msg = msg
                 _log(f"Move failed: ({dx},{dy}) -> {msg} (code {error_code})")
@@ -219,7 +223,7 @@ class InputHogApp:
         if not self.connected:
             self._check_connection()
         if not self.connected:
-            messagebox.showerror("Not Connected", "Driver not loaded. See instructions below.")
+            messagebox.showerror("Not Connected", "Backend not available. See instructions below.")
             return
 
         def do():
@@ -233,7 +237,7 @@ class InputHogApp:
         if not self.connected:
             self._check_connection()
         if not self.connected:
-            messagebox.showerror("Not Connected", "Driver not loaded. See instructions below.")
+            messagebox.showerror("Not Connected", "Backend not available. See instructions below.")
             return
 
         def do():
@@ -247,7 +251,7 @@ class InputHogApp:
         if not self.connected:
             self._check_connection()
         if not self.connected:
-            messagebox.showerror("Not Connected", "Driver not loaded. See instructions below.")
+            messagebox.showerror("Not Connected", "Backend not available. See instructions below.")
             return
         try:
             x = int(self.entry_x.get())

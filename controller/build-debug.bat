@@ -2,8 +2,7 @@
 REM Build debug exe with console window (shows tracebacks)
 cd /d "%~dp0"
 
-pip install -r requirements.txt -q
-pyinstaller --clean InputHogControl-Debug.spec
+python build.py --mode debug --install-deps
 
 if %ERRORLEVEL% equ 0 (
     echo.

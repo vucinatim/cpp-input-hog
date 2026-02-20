@@ -27,15 +27,31 @@ After pulling driver/shared changes, rebuild and reinstall/restart the driver se
 
 ```cmd
 cd controller
-pip install -r requirements.txt
-build.bat
+python build.py --mode release --install-deps
 ```
 
 Output: `controller/dist/InputHogControl.exe` (single executable)
 
-### Download pre-built .exe (GitHub Actions)
+On macOS, equivalent shortcut:
 
-Push to `main` or run the workflow manually: **Actions** → **Build Windows App** → **Run workflow**. Download `InputHogControl-Windows` from the run's artifacts.
+```bash
+cd controller
+./build.sh
+```
+
+Debug build:
+
+```cmd
+cd controller
+python build.py --mode debug --install-deps
+```
+
+### Download pre-built app (GitHub Actions)
+
+Push to `main` or run the workflow manually: **Actions** → **Build Controller Apps** → **Run workflow**.
+Artifacts:
+- `InputHogControl-Windows` (`.exe`)
+- `InputHogControl-macOS` (macOS binary)
 
 ---
 
@@ -75,7 +91,7 @@ sc start InputHog
 Right-click `InputHogControl.exe` → **Run as administrator**.
 
 **Paint test:** Open Paint, run the app, click **Test Square** or **Test Circle**. The cursor should move without touching the mouse.
-Use **Refresh** to see driver status details (callback found, request counters, NTSTATUS values).
+Use **Refresh** to see backend status details (Windows: callback/counters/NTSTATUS, macOS: availability/trust/open state).
 
 ---
 
@@ -95,7 +111,7 @@ sc delete InputHog
 1. **Debug build** (console window shows tracebacks):
    ```cmd
    cd controller
-   build-debug.bat
+   python build.py --mode debug --install-deps
    ```
    Run `dist/InputHogControl-Debug.exe` — a console window will appear with error output.
 
@@ -119,3 +135,5 @@ Run as Administrator.
 
 - **MouHID only**: Requires a USB mouse (MouHID). PS/2 (i8042prt) can be added later.
 - **Admin required**: Driver load and controller both need elevated privileges.
+- **Adapter architecture**: controller auto-selects backend by platform (`Windows` driver backend, `macOS` Quartz backend).
+- **macOS permission**: grant Accessibility permission for the app/terminal before movement works.

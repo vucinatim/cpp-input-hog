@@ -1,10 +1,9 @@
 @echo off
-REM Build InputHogControl.exe with PyInstaller
-REM Requires: pip install pyinstaller
+REM Build InputHogControl.exe with cross-platform build CLI
 
 cd /d "%~dp0"
 
-pyinstaller --clean InputHogControl.spec
+python build.py --mode release --install-deps
 
 if %ERRORLEVEL% equ 0 (
     echo.
