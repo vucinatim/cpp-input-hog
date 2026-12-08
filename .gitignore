@@ -16,6 +16,8 @@ controller/dist/
 .venv/
 venv/
 env/
+.env
+controller/.env
 
 # Visual Studio / WDK driver build
 .vs/

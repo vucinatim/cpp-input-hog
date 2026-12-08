@@ -38,6 +38,21 @@ class MacOSStubBackend(InputBackend):
         self._last_error = ERROR_NOT_IMPLEMENTED
         return False
 
+    def click_mouse(self, button: str = "left", clicks: int = 1) -> bool:
+        _ = (button, clicks)
+        self._last_error = ERROR_NOT_IMPLEMENTED
+        return False
+
+    def type_text(self, text: str) -> bool:
+        _ = text
+        self._last_error = ERROR_NOT_IMPLEMENTED
+        return False
+
+    def press_hotkey(self, keys: list[str]) -> bool:
+        _ = keys
+        self._last_error = ERROR_NOT_IMPLEMENTED
+        return False
+
     def get_last_error(self) -> int:
         return self._last_error
 
@@ -53,6 +68,8 @@ class MacOSStubBackend(InputBackend):
         return {
             "backend": "macos_stub",
             "implemented": False,
+            "click_supported": False,
+            "keyboard_supported": False,
             "message": "Adapter scaffold only. Quartz event injection not implemented yet.",
         }
 

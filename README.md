@@ -119,6 +119,8 @@ sc delete InputHog
 
 3. **Run from source** — Use `python app.py` to see output in the terminal.
 
+4. **Vision stream preview** — Click **Start Stream** to capture the desktop at ~5 FPS (every 0.2s) and show a live preview in the app.
+
 ---
 
 ## Run from source (no build)
@@ -131,9 +133,79 @@ Run as Administrator.
 
 ---
 
+## Agent MVP
+
+Minimal typed perception-planning-execution loop is available for experimentation.
+
+In the GUI, use the **Agent MVP** panel:
+- **Sense**: capture current observation only.
+- **Plan**: build actions from the goal without executing.
+- **Run Step**: run `sense -> plan -> execute -> verify` and show structured results.
+- **Steps**: run the same goal repeatedly (1-20) for quick stability checks.
+- **Cooldown**: shown in the panel as ms/action (based on `AGENT_MAX_ACTIONS_PER_SECOND`).
+- Planners:
+  - `rule`: deterministic local rules.
+  - `gemini`: calls Gemini API and validates strict JSON actions.
+  - `llm-stub`: intentionally non-executable placeholder.
+
+Rule planner now supports:
+- `move X Y`
+- `double click`
+- `move X Y then double click`
+- `open folder "path"`
+- `move X Y then open folder "path"`
+- keyboard actions via Gemini plans: `type` and `hotkey` (macOS/Windows backends)
+
+### Gemini planner setup
+
+You can configure env vars in either:
+- repo root: `.env`
+- controller folder: `controller/.env`
+
+Start by copying `.env.example` to `.env`, then fill values.
+
+You can still set an API key directly in your shell before running app/CLI:
+
+```bash
+export GEMINI_API_KEY="your-key"
+```
+
+Optional tuning env vars:
+- `AGENT_GEMINI_MODEL` (default: `gemini-3-flash-preview`)
+- `AGENT_GEMINI_TIMEOUT_SECONDS` (default: `15`)
+- `AGENT_GEMINI_MAX_OUTPUT_TOKENS` (default: `2048`, increase if logs show `MAX_TOKENS`)
+- `AGENT_GEMINI_MAX_ACTIONS` (default: `8`)
+- `AGENT_GEMINI_MAX_ABS_MOVE` (default: `200`)
+- `AGENT_GEMINI_MAX_WAIT_MS` (default: `2000`)
+- `AGENT_GEMINI_SUPPORTED_ACTIONS` (default: `move,wait,click,open_folder,hotkey,type`)
+- `AGENT_GEMINI_FALLBACK_TO_RULE` (default: `false`)
+- `AGENT_MAX_ACTIONS_PER_SECOND` (default: `20`)
+
+Suggested relaxed local profile for fewer timeout/strictness issues:
+- `AGENT_GEMINI_TIMEOUT_SECONDS=30` (or `45` on unstable connections)
+- `AGENT_GEMINI_MAX_ACTIONS=12`
+- `AGENT_GEMINI_MAX_ABS_MOVE=350`
+- `AGENT_GEMINI_MAX_WAIT_MS=5000`
+- `AGENT_GEMINI_FALLBACK_TO_RULE=true`
+- `AGENT_MAX_ACTIONS_PER_SECOND=10`
+
+Run one step:
+
+```bash
+cd controller
+python agent_cli.py --planner rule --goal "move 80 0 then open folder \"~/Desktop\""
+```
+
+Logs are written to `controller/logs/agent_events.jsonl` by default.
+
+Design doc: `AGENT_MVP_PLAN.md`.
+
+---
+
 ## Notes
 
 - **MouHID only**: Requires a USB mouse (MouHID). PS/2 (i8042prt) can be added later.
 - **Admin required**: Driver load and controller both need elevated privileges.
 - **Adapter architecture**: controller auto-selects backend by platform (`Windows` driver backend, `macOS` Quartz backend).
 - **macOS permission**: grant Accessibility permission for the app/terminal before movement works.
+- **Vision stream dependencies**: `mss` + `Pillow` are required for live screenshot preview.

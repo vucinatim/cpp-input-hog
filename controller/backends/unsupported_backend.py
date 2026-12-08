@@ -35,6 +35,21 @@ class UnsupportedBackend(InputBackend):
         self._last_error = ERROR_UNSUPPORTED_PLATFORM
         return False
 
+    def click_mouse(self, button: str = "left", clicks: int = 1) -> bool:
+        _ = (button, clicks)
+        self._last_error = ERROR_UNSUPPORTED_PLATFORM
+        return False
+
+    def type_text(self, text: str) -> bool:
+        _ = text
+        self._last_error = ERROR_UNSUPPORTED_PLATFORM
+        return False
+
+    def press_hotkey(self, keys: list[str]) -> bool:
+        _ = keys
+        self._last_error = ERROR_UNSUPPORTED_PLATFORM
+        return False
+
     def get_last_error(self) -> int:
         return self._last_error
 
@@ -51,6 +66,8 @@ class UnsupportedBackend(InputBackend):
             "backend": "unsupported",
             "platform": self._platform_name,
             "implemented": False,
+            "click_supported": False,
+            "keyboard_supported": False,
         }
 
     def get_help_lines(self) -> list[str]:

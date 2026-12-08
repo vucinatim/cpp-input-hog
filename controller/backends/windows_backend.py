@@ -5,6 +5,7 @@ Windows kernel-driver backend (InputHog.sys) via DeviceIoControl.
 from __future__ import annotations
 
 import ctypes
+import time
 from ctypes import wintypes
 from typing import Optional
 
@@ -33,6 +34,20 @@ FILE_SHARE_READ = 0x00000001
 FILE_SHARE_WRITE = 0x00000002
 OPEN_EXISTING = 3
 FILE_ATTRIBUTE_NORMAL = 0x80
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
+KEYEVENTF_KEYUP = 0x0002
+VK_SHIFT = 0x10
+VK_CONTROL = 0x11
+VK_MENU = 0x12
+VK_RETURN = 0x0D
+VK_SPACE = 0x20
+VK_TAB = 0x09
+VK_ESCAPE = 0x1B
+VK_BACK = 0x08
+VK_DELETE = 0x2E
 
 
 class MOUSE_MOVE_REQUEST(ctypes.Structure):
@@ -129,6 +144,95 @@ class WindowsInputBackend(InputBackend):
             self._last_error = 0
         return bool(ok)
 
+    def click_mouse(self, button: str = "left", clicks: int = 1) -> bool:
+        if self._handle is None:
+            self._last_error = 6  # ERROR_INVALID_HANDLE
+            return False
+
+        button = (button or "left").strip().lower()
+        if button == "left":
+            down_flag = MOUSEEVENTF_LEFTDOWN
+            up_flag = MOUSEEVENTF_LEFTUP
+        elif button == "right":
+            down_flag = MOUSEEVENTF_RIGHTDOWN
+            up_flag = MOUSEEVENTF_RIGHTUP
+        else:
+            self._last_error = 87  # ERROR_INVALID_PARAMETER
+            return False
+
+        clicks = max(1, int(clicks))
+        mouse_event = ctypes.windll.user32.mouse_event
+        for _ in range(clicks):
+            mouse_event(down_flag, 0, 0, 0, 0)
+            mouse_event(up_flag, 0, 0, 0, 0)
+
+        self._last_error = 0
+        return True
+
+    def type_text(self, text: str) -> bool:
+        if self._handle is None:
+            self._last_error = 6  # ERROR_INVALID_HANDLE
+            return False
+        if not text:
+            self._last_error = 0
+            return True
+
+        keybd_event = ctypes.windll.user32.keybd_event
+        vk_key_scan = ctypes.windll.user32.VkKeyScanW
+        for char in text:
+            packed = vk_key_scan(ord(char))
+            if packed == -1:
+                self._last_error = 87  # ERROR_INVALID_PARAMETER
+                return False
+            vk = packed & 0xFF
+            shift_state = (packed >> 8) & 0xFF
+            self._apply_shift_state(keybd_event, shift_state, down=True)
+            keybd_event(vk, 0, 0, 0)
+            keybd_event(vk, 0, KEYEVENTF_KEYUP, 0)
+            self._apply_shift_state(keybd_event, shift_state, down=False)
+            time.sleep(0.005)
+
+        self._last_error = 0
+        return True
+
+    def press_hotkey(self, keys: list[str]) -> bool:
+        if self._handle is None:
+            self._last_error = 6  # ERROR_INVALID_HANDLE
+            return False
+        if not keys:
+            self._last_error = 87  # ERROR_INVALID_PARAMETER
+            return False
+
+        keybd_event = ctypes.windll.user32.keybd_event
+        mapped = [self._vk_from_key(k) for k in keys]
+        if any(vk is None for vk in mapped):
+            self._last_error = 87  # ERROR_INVALID_PARAMETER
+            return False
+
+        modifiers = []
+        normals = []
+        for vk in mapped:
+            if vk in (VK_SHIFT, VK_CONTROL, VK_MENU):
+                modifiers.append(vk)
+            else:
+                normals.append(vk)
+        if not normals:
+            self._last_error = 87  # ERROR_INVALID_PARAMETER
+            return False
+
+        try:
+            for mod in modifiers:
+                keybd_event(mod, 0, 0, 0)
+            for vk in normals:
+                keybd_event(vk, 0, 0, 0)
+                keybd_event(vk, 0, KEYEVENTF_KEYUP, 0)
+        finally:
+            for mod in reversed(modifiers):
+                keybd_event(mod, 0, KEYEVENTF_KEYUP, 0)
+
+        self._last_error = 0
+        return True
+
     def get_last_error(self) -> int:
         return self._last_error
 
@@ -167,6 +271,8 @@ class WindowsInputBackend(InputBackend):
             "last_inject_status": int(out_status.lastInjectStatus),
             "total_requests": int(out_status.totalRequests),
             "failed_requests": int(out_status.failedRequests),
+            "click_supported": True,
+            "keyboard_supported": True,
         }
 
     def get_help_lines(self) -> list[str]:
@@ -176,3 +282,40 @@ class WindowsInputBackend(InputBackend):
             "3. Start driver: sc start InputHog",
             "4. Run this app as Administrator",
         ]
+
+    @staticmethod
+    def _apply_shift_state(keybd_event, shift_state: int, down: bool) -> None:
+        flag = 0 if down else KEYEVENTF_KEYUP
+        if shift_state & 1:
+            keybd_event(VK_SHIFT, 0, flag, 0)
+        if shift_state & 2:
+            keybd_event(VK_CONTROL, 0, flag, 0)
+        if shift_state & 4:
+            keybd_event(VK_MENU, 0, flag, 0)
+
+    @staticmethod
+    def _vk_from_key(key: str) -> int | None:
+        name = (key or "").strip().lower()
+        named = {
+            "enter": VK_RETURN,
+            "return": VK_RETURN,
+            "space": VK_SPACE,
+            "tab": VK_TAB,
+            "esc": VK_ESCAPE,
+            "escape": VK_ESCAPE,
+            "backspace": VK_BACK,
+            "delete": VK_DELETE,
+            "ctrl": VK_CONTROL,
+            "control": VK_CONTROL,
+            "alt": VK_MENU,
+            "shift": VK_SHIFT,
+        }
+        if name in named:
+            return named[name]
+
+        if len(name) == 1:
+            ch = name.upper()
+            code = ord(ch)
+            if 0x30 <= code <= 0x39 or 0x41 <= code <= 0x5A:
+                return code
+        return None

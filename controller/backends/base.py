@@ -33,6 +33,18 @@ class InputBackend(ABC):
         """Inject relative mouse movement."""
 
     @abstractmethod
+    def click_mouse(self, button: str = "left", clicks: int = 1) -> bool:
+        """Inject mouse button clicks at current pointer location."""
+
+    @abstractmethod
+    def type_text(self, text: str) -> bool:
+        """Inject typed text at current keyboard focus."""
+
+    @abstractmethod
+    def press_hotkey(self, keys: List[str]) -> bool:
+        """Inject one hotkey combo (e.g. ['cmd', 'space'])."""
+
+    @abstractmethod
     def get_last_error(self) -> int:
         """Last backend-specific error code."""
 
@@ -47,4 +59,3 @@ class InputBackend(ABC):
     @abstractmethod
     def get_help_lines(self) -> List[str]:
         """Platform-specific setup/help hints."""
-
